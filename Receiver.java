@@ -84,7 +84,7 @@ public class Receiver extends NetworkHost
 
     // Add any necessary class variables here. They can hold
     // state information for the receiver.
-    private int acknum; // 期望收到的包的序号
+    private int rcvbase; // 已经收到的，连续的包的最高序号
     
     // Also add any necessary methods (e.g. for checksumming)
     public int checkSum (Packet packet) {
@@ -126,19 +126,13 @@ public class Receiver extends NetworkHost
     // sent from the sender.
     protected void Input(Packet packet)
     {
-        if (packet.getChecksum() != checkSum(packet)) { // 错包
-            return;
-        }
-
-        if (acknum == packet.getSeqnum()) { // 收到不重复的包
+        if (packet.getChecksum() == checkSum(packet) && packet.getSeqnum() == rcvbase + 1) { // 是下一个包
             deliverData(packet.getPayload());
+            rcvbase++;
         }
-        acknum = packet.getSeqnum();
-        Packet ackPacket = new Packet(-1, acknum, 0);
+        Packet ackPacket = new Packet(-1, rcvbase, 0);
         ackPacket.setChecksum(checkSum(ackPacket));
         udtSend(ackPacket);
-        acknum++;
-
     }
     
 
@@ -149,7 +143,7 @@ public class Receiver extends NetworkHost
     // of the receiver).
     protected void Init()
     {
-        acknum = 0;
+        rcvbase = -1;
     }
 
 }

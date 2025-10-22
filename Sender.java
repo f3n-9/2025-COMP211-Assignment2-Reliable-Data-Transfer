@@ -1,6 +1,7 @@
 /*************************************
  * Filename:  Sender.java
  *************************************/
+import java.util.LinkedList;
 import java.util.Random;
 
 public class Sender extends NetworkHost
@@ -84,10 +85,15 @@ public class Sender extends NetworkHost
 
     // Add any necessary class variables here. They can hold
     // state information for the sender.
-    private int seqnum; // 下一个发的包的序号
-    private int acknum; // 期望收到的ack
-    private int increment = 40;
-    private Packet lastPacket;
+    private int increment = 60;
+    private Packet packet = null;
+
+    private int sendbase = 0;
+    private int windowSize = 8;
+    private int nextseqnum = 0;
+    private LinkedList<Packet> buffer = new LinkedList<>();
+    private LinkedList<Message> pending = new LinkedList<>(); // 未分配序号的待发送消息（窗口满时只入此队列）
+
 
     // Also add any necessary methods (e.g. for checksumming)
     public int checkSum (Packet packet) {
@@ -128,15 +134,30 @@ public class Sender extends NetworkHost
     // the receiving application layer.
     protected void Output(Message message)
     {
-        if (seqnum > acknum) { // 等待上一个包的ack
+        if (nextseqnum >= sendbase + windowSize) { // 窗口满
+            pending.addLast(message);
             return;
         }
 
-        lastPacket = new Packet(seqnum, -1, 0, message.getData());
-        lastPacket.setChecksum(checkSum(lastPacket));
-        startTimer(increment);
-        udtSend(lastPacket);
-        seqnum++;
+        if (sendbase == nextseqnum) {
+            startTimer(increment);
+        }
+
+        packet = new Packet(nextseqnum, -1, 0, message.getData());
+        packet.setChecksum(checkSum(packet));
+        buffer.add(packet);
+        udtSend(packet);
+        nextseqnum++;
+
+        // 补满窗口
+        while (nextseqnum < sendbase + windowSize && !pending.isEmpty()) {
+            Message m = pending.removeFirst();
+            Packet q = new Packet(nextseqnum, -1, 0, m.getData());
+            q.setChecksum(checkSum(q));
+            buffer.add(q);
+            udtSend(q);
+            nextseqnum++;
+        }
     }
     
     // This routine will be called whenever a packet sent from the receiver 
@@ -145,11 +166,39 @@ public class Sender extends NetworkHost
     // sent from the receiver.
     protected void Input(Packet packet)
     {
-        if (packet.getAcknum() != acknum || packet.getChecksum() != checkSum(packet)) {
+        if (packet.getChecksum() != checkSum(packet)) { // 错包
             return;
         }
-        acknum++;
+        int acknum = packet.getAcknum();
+        if (acknum < sendbase - 1) { // 过时ack
+            return;
+        }
+
+        int newBase = Math.max(sendbase, acknum + 1);
+        if (newBase == sendbase) { // window不变
+            return;
+        }
+
+        for (int i = 0; i < newBase - sendbase && !buffer.isEmpty(); i++) { // 滑动窗口
+            buffer.removeFirst();
+        }
+        sendbase = newBase;
+
+        // 补发：尽量把窗口填满
+        while (nextseqnum < sendbase + windowSize && !pending.isEmpty()) {
+            Message m = pending.removeFirst();
+            Packet q = new Packet(nextseqnum, -1, 0, m.getData());
+            q.setChecksum(checkSum(q));
+            buffer.add(q);
+            udtSend(q);
+            nextseqnum++;
+        }
+
         stopTimer();
+        if (nextseqnum > sendbase) {
+            startTimer(increment);
+        }
+
     }
     
     // This routine will be called when the sender's timer expires (thus
@@ -158,8 +207,10 @@ public class Sender extends NetworkHost
     // stopTimer(), above, for how the timer is started and stopped. 
     protected void TimerInterrupt()
     {
+        for (int i = 0; i < nextseqnum - sendbase && i < buffer.size(); i++) { // 从sendbase到nextseqnum之间的重传
+            udtSend(buffer.get(i));
+        }
         startTimer(increment);
-        udtSend(lastPacket);
     }
     
     // This routine will be called once, before any of your other sender-side 
@@ -168,8 +219,6 @@ public class Sender extends NetworkHost
     // of the sender).
     protected void Init()
     {
-        seqnum = 0;
-        acknum = 0;
-    }
 
+    }
 }
