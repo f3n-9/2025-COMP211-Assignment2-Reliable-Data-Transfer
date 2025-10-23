@@ -130,6 +130,7 @@ public class Receiver extends NetworkHost
             deliverData(packet.getPayload());
             rcvbase++;
         }
+        // 报告目前收到了哪个包
         Packet ackPacket = new Packet(-1, rcvbase, 0);
         ackPacket.setChecksum(checkSum(ackPacket));
         udtSend(ackPacket);

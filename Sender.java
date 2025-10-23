@@ -85,14 +85,14 @@ public class Sender extends NetworkHost
 
     // Add any necessary class variables here. They can hold
     // state information for the sender.
-    private int increment = 60;
+    private int increment = 32;
     private Packet packet = null;
 
     private int sendbase = 0;
-    private int windowSize = 8;
+    private int windowSize = 3;
     private int nextseqnum = 0;
     private LinkedList<Packet> buffer = new LinkedList<>();
-    private LinkedList<Message> pending = new LinkedList<>(); // 未分配序号的待发送消息（窗口满时只入此队列）
+    private LinkedList<Message> pending = new LinkedList<>(); // 未分配序号的待发送消息（窗口满时入此队列）
 
 
     // Also add any necessary methods (e.g. for checksumming)
@@ -134,12 +134,12 @@ public class Sender extends NetworkHost
     // the receiving application layer.
     protected void Output(Message message)
     {
-        if (nextseqnum >= sendbase + windowSize) { // 窗口满
+        if (nextseqnum >= sendbase + windowSize) { // 窗口满，消息入pending
             pending.addLast(message);
             return;
         }
 
-        if (sendbase == nextseqnum) {
+        if (sendbase == nextseqnum) { // 窗口空，启动定时器
             startTimer(increment);
         }
 
@@ -149,7 +149,7 @@ public class Sender extends NetworkHost
         udtSend(packet);
         nextseqnum++;
 
-        // 补满窗口
+        // 补满窗口，发包
         while (nextseqnum < sendbase + windowSize && !pending.isEmpty()) {
             Message m = pending.removeFirst();
             Packet q = new Packet(nextseqnum, -1, 0, m.getData());
@@ -184,7 +184,7 @@ public class Sender extends NetworkHost
         }
         sendbase = newBase;
 
-        // 补发：尽量把窗口填满
+        // 补满窗口，发包
         while (nextseqnum < sendbase + windowSize && !pending.isEmpty()) {
             Message m = pending.removeFirst();
             Packet q = new Packet(nextseqnum, -1, 0, m.getData());
@@ -195,7 +195,7 @@ public class Sender extends NetworkHost
         }
 
         stopTimer();
-        if (nextseqnum > sendbase) {
+        if (nextseqnum > sendbase) { // 继续发包
             startTimer(increment);
         }
 
@@ -219,6 +219,25 @@ public class Sender extends NetworkHost
     // of the sender).
     protected void Init()
     {
-
+        // 测试代码
+//        try {
+//            String incProp = System.getProperty("sender.increment");
+//            if (incProp != null) {
+//                int v = Integer.parseInt(incProp.trim());
+//                if (v > 0) {
+//                    increment = v;
+//                }
+//            }
+//        } catch (Exception ignored) { }
+//
+//        try {
+//            String winProp = System.getProperty("sender.windowSize");
+//            if (winProp != null) {
+//                int v = Integer.parseInt(winProp.trim());
+//                if (v > 0) {
+//                    windowSize = v;
+//                }
+//            }
+//        } catch (Exception ignored) { }
     }
 }
