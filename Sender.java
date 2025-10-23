@@ -219,25 +219,5 @@ public class Sender extends NetworkHost
     // of the sender).
     protected void Init()
     {
-        // 测试代码
-//        try {
-//            String incProp = System.getProperty("sender.increment");
-//            if (incProp != null) {
-//                int v = Integer.parseInt(incProp.trim());
-//                if (v > 0) {
-//                    increment = v;
-//                }
-//            }
-//        } catch (Exception ignored) { }
-//
-//        try {
-//            String winProp = System.getProperty("sender.windowSize");
-//            if (winProp != null) {
-//                int v = Integer.parseInt(winProp.trim());
-//                if (v > 0) {
-//                    windowSize = v;
-//                }
-//            }
-//        } catch (Exception ignored) { }
     }
 }
